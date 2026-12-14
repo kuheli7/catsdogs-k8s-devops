@@ -1,0 +1,75 @@
+# Q1b: same Deployment, now reading settings from the ConfigMap and the Secret.
+# The container image is NOT rebuilt; only the Pod spec changes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catsdogs
+  namespace: catsdogs
+  labels:
+    app: catsdogs
+  annotations:
+    kubernetes.io/change-cause: "Inject ConfigMap catsdogs-config and Secret catsdogs-db-secret (secret file readable by app group only)"
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: catsdogs
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: catsdogs
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001          # mounted secret files belong to the app's group
+      containers:
+        - name: catsdogs
+          image: kuheli7/catsdogs:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: catsdogs-config      # every key becomes an env variable
+          env:
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: catsdogs-db-secret
+                  key: DB_USERNAME
+          volumeMounts:
+            - name: db-secret
+              mountPath: /etc/catsdogs/secret   # password is a read-only file, not an env variable
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: db-secret
+          secret:
+            secretName: catsdogs-db-secret
+            defaultMode: 0440                   # read-only, and only for root and the app group
+            items:
+              - key: DB_PASSWORD
+                path: db-password

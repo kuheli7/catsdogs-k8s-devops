@@ -1,0 +1,12 @@
+# Q1b: non-sensitive settings, read by the app as environment variables
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catsdogs-config
+  namespace: catsdogs
+data:
+  TITLE: "Cats vs Dogs - Christ University Poll"
+  THEME_COLOR: "#6c5ce7"
+  VOTE_OPTIONS: "cats:🐱:Cats,dogs:🐶:Dogs"
+  DB_HOST: "catsdogs-db.catsdogs.svc.cluster.local"
+  DB_NAME: "votes"

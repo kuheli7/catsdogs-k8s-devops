@@ -1,0 +1,88 @@
+# Q2a: CI/CD pipeline for the Cats vs Dogs app
+# Trigger: every push to main (plus a manual "Run workflow" button).
+# Stages:  Build -> Test -> Publish image (Docker Hub) -> Deploy (Kubernetes rolling update)
+# Runner:  self-hosted runner on the laptop that runs the Kubernetes cluster,
+#          so the deploy job can reach the cluster with kubectl.
+name: Cats vs Dogs CI/CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE: kuheli7/catsdogs
+  VERSION: 3.0.${{ github.run_number }}     # unique version tag for every pipeline run
+  PYTHONUTF8: "1"
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:                  # never run two deployments at the same time
+  group: catsdogs-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: [self-hosted, catsdogs-laptop]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Check the application compiles
+        run: python -m py_compile app/app.py
+      - name: Build Docker image
+        run: |
+          docker build --build-arg APP_VERSION=$VERSION -t $IMAGE:$VERSION ./app
+          docker images $IMAGE:$VERSION
+
+  test:
+    name: Test
+    needs: build
+    runs-on: [self-hosted, catsdogs-laptop]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Run unit tests
+        run: python -m unittest discover -s app/tests -v
+      - name: Smoke test the new container
+        run: |
+          docker rm -f catsdogs-ci >/dev/null 2>&1 || true
+          docker run -d --name catsdogs-ci -p 18080:8080 $IMAGE:$VERSION
+          for i in $(seq 1 20); do curl -sf http://localhost:18080/healthz && break; sleep 1; done
+          echo
+          curl -sf http://localhost:18080/api/info | grep "\"version\": \"$VERSION\""
+      - name: Remove test container
+        if: always()
+        run: docker rm -f catsdogs-ci
+
+  publish:
+    name: Publish image
+    needs: test
+    runs-on: [self-hosted, catsdogs-laptop]
+    steps:
+      - name: Push image to Docker Hub
+        run: |
+          docker tag $IMAGE:$VERSION $IMAGE:latest
+          docker push $IMAGE:$VERSION
+          docker push $IMAGE:latest
+          echo "Published https://hub.docker.com/r/$IMAGE/tags (tag $VERSION)"
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: publish
+    runs-on: [self-hosted, catsdogs-laptop]
+    steps:
+      - name: Rolling update to the new image
+        run: |
+          kubectl set image deployment/catsdogs catsdogs=$IMAGE:$VERSION -n catsdogs
+          kubectl annotate deployment/catsdogs -n catsdogs --overwrite \
+            kubernetes.io/change-cause="CI/CD run ${{ github.run_number }}: $IMAGE:$VERSION (commit ${GITHUB_SHA::7})"
+          kubectl rollout status deployment/catsdogs -n catsdogs --timeout=180s
+      - name: Verify the new version is running
+        run: |
+          kubectl get deployment catsdogs -n catsdogs -o wide
+          kubectl get pods -n catsdogs -l app=catsdogs
+          kubectl rollout history deployment/catsdogs -n catsdogs | tail -3
+          kubectl exec -n catsdogs deploy/catsdogs -- wget -qO- http://catsdogs-svc/api/info | grep "\"version\": \"$VERSION\""

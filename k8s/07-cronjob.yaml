@@ -1,0 +1,25 @@
+# Q1b: scheduled maintenance - clear old votes every 2 minutes (demo schedule)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: catsdogs-cleanup
+  namespace: catsdogs
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid          # never run two cleanups at the same time
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: cleanup
+              image: curlimages/curl:8.11.1
+              command: ["sh", "-c"]
+              args:
+                - |
+                  echo "$(date) - running scheduled vote cleanup"
+                  curl -s -X POST http://catsdogs-svc/api/reset
+                  echo; echo "Cleanup finished"

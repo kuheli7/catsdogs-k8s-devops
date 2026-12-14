@@ -1,0 +1,23 @@
+# Q1b: one-time background task - warm up the app and seed sample votes
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: catsdogs-seed-votes
+  namespace: catsdogs
+spec:
+  backoffLimit: 3            # retry up to 3 times if it fails
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: seed
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "Checking app health..."
+              curl -sf http://catsdogs-svc/healthz
+              echo; echo "Seeding sample votes..."
+              for i in 1 2 3 4 5; do curl -s "http://catsdogs-svc/api/vote?option=cats" > /dev/null; done
+              for i in 1 2 3; do curl -s "http://catsdogs-svc/api/vote?option=dogs" > /dev/null; done
+              echo "Done. Seeded 5 cat votes and 3 dog votes."

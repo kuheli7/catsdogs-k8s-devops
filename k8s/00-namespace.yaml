@@ -1,0 +1,5 @@
+# Separate namespace for the Cats vs Dogs application
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: catsdogs
