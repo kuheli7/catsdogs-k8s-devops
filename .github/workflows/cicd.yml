@@ -63,11 +63,8 @@ jobs:
     needs: test
     runs-on: [self-hosted, catsdogs-laptop]
     steps:
-      - name: Use a private Docker config for this job
-        # keeps the pipeline's Docker Hub login separate from the laptop's own login
-        run: |
-          mkdir -p "$RUNNER_TEMP/docker-config"
-          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # Note: on this Windows runner, docker login saves the token in Windows Credential
+      # Manager, which the laptop shares. So the job does not log out at the end.
       - name: Log in to Docker Hub
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -79,9 +76,6 @@ jobs:
           docker push $IMAGE:$VERSION
           docker push $IMAGE:latest
           echo "Published https://hub.docker.com/r/$IMAGE/tags (tag $VERSION)"
-      - name: Log out of Docker Hub
-        if: always()
-        run: docker logout
 
   deploy:
     name: Deploy to Kubernetes
