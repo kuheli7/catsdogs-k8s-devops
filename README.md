@@ -12,9 +12,12 @@ This repository holds the Kubernetes, Helm, CI/CD and monitoring work for the Ca
 - `.github/workflows/cicd.yml` is the CI/CD pipeline (Q2a): Build, Test, Publish image, Deploy.
 - `monitoring/` has the Prometheus, Alertmanager and Grafana configuration (Q2b).
 
-## Image
+## Links
 
-Docker Hub: https://hub.docker.com/r/kuheli7/catsdogs
+- Repository: https://github.com/kuheli7/catsdogs-k8s-devops
+- Pipeline runs: https://github.com/kuheli7/catsdogs-k8s-devops/actions
+
+- Docker Hub image: https://hub.docker.com/r/kuheli7/catsdogs
 
 ## Credit
 

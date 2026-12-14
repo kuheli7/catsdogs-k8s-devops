@@ -1,0 +1,87 @@
+# Q2b: values for the kube-prometheus-stack Helm release "monitoring"
+# (Prometheus + Alertmanager + Grafana + kube-state-metrics + node-exporter).
+# Apply: helm upgrade monitoring prometheus-community/kube-prometheus-stack \
+#          --version 94.4.1 -n monitoring -f kube-prometheus-stack-values.yaml
+
+# ---------- Prometheus ----------
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 15s            # how often targets are scraped
+    evaluationInterval: 15s        # how often alert rules are checked
+    retention: 3d
+    # pick up ServiceMonitors / PodMonitors / PrometheusRules from every namespace
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+
+# Exporters used for the Cats vs Dogs metrics:
+#   kube-state-metrics -> Deployment / Pod state (replicas available, restarts, limits)
+#   kubelet (cAdvisor) -> container CPU and memory usage
+#   node-exporter      -> node CPU / memory
+kubeStateMetrics:
+  enabled: true
+nodeExporter:
+  enabled: true
+prometheus-node-exporter:
+  hostRootFsMount:
+    enabled: false
+kubelet:
+  enabled: true
+
+# control-plane components are not reachable on Docker Desktop
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }
+
+# ---------- Alertmanager ----------
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 20m, memory: 64Mi }
+  config:
+    global:
+      resolve_timeout: 5m
+      smtp_smarthost: "mailpit.mail.svc.cluster.local:1025"   # Mailpit = test mail server in the cluster
+      smtp_from: "alertmanager@catsdogs.local"
+      smtp_require_tls: false
+    route:
+      receiver: "null"
+      group_by: ["namespace", "alertname"]
+      group_wait: 30s
+      group_interval: 1m
+      repeat_interval: 1h
+      routes:
+        - receiver: "null"
+          matchers: ['alertname = "Watchdog"']
+        - receiver: "ops-team-email"           # every Cats vs Dogs alert -> operations team
+          matchers: ['team = "operations"']
+          group_wait: 10s
+    receivers:
+      - name: "null"
+      - name: "ops-team-email"
+        email_configs:
+          - to: "ops-team@catsdogs.local"
+            send_resolved: true                # also mail when the problem is fixed
+    inhibit_rules:
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: ["namespace", "alertname"]
+    templates:
+      - "/etc/alertmanager/config/*.tmpl"
+
+# ---------- Grafana ----------
+grafana:
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard     # any ConfigMap with this label becomes a dashboard
+      searchNamespace: ALL

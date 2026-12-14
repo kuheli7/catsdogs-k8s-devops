@@ -3,6 +3,7 @@
 # Stages:  Build -> Test -> Publish image (Docker Hub) -> Deploy (Kubernetes rolling update)
 # Runner:  self-hosted runner on the laptop that runs the Kubernetes cluster,
 #          so the deploy job can reach the cluster with kubectl.
+# Secrets: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (repo secrets) are used by the publish job.
 name: Cats vs Dogs CI/CD
 
 on:
@@ -62,12 +63,25 @@ jobs:
     needs: test
     runs-on: [self-hosted, catsdogs-laptop]
     steps:
+      - name: Use a private Docker config for this job
+        # keeps the pipeline's Docker Hub login separate from the laptop's own login
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker-config"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
       - name: Push image to Docker Hub
         run: |
           docker tag $IMAGE:$VERSION $IMAGE:latest
           docker push $IMAGE:$VERSION
           docker push $IMAGE:latest
           echo "Published https://hub.docker.com/r/$IMAGE/tags (tag $VERSION)"
+      - name: Log out of Docker Hub
+        if: always()
+        run: docker logout
 
   deploy:
     name: Deploy to Kubernetes

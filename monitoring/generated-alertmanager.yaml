@@ -1,0 +1,37 @@
+global:
+  resolve_timeout: 5m
+  smtp_from: alertmanager@catsdogs.local
+  smtp_smarthost: mailpit.mail.svc.cluster.local:1025
+  smtp_require_tls: false
+route:
+  receiver: "null"
+  group_by:
+  - namespace
+  - alertname
+  routes:
+  - receiver: "null"
+    matchers:
+    - alertname = "Watchdog"
+  - receiver: ops-team-email
+    matchers:
+    - team = "operations"
+    group_wait: 10s
+  group_wait: 30s
+  group_interval: 1m
+  repeat_interval: 1h
+inhibit_rules:
+- target_matchers:
+  - severity = "warning"
+  source_matchers:
+  - severity = "critical"
+  equal:
+  - namespace
+  - alertname
+receivers:
+- name: "null"
+- name: ops-team-email
+  email_configs:
+  - send_resolved: true
+    to: ops-team@catsdogs.local
+templates:
+- /etc/alertmanager/config/*.tmpl
